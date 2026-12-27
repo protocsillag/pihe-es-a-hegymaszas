@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<title>Pihe és a nagy hegy</title>
+<meta name="claude:search" content="A gentle pixel-art adventure game for small children who cannot read yet. Pihe, a fluffy lilac pup, collects climbing gear, solves touch minigames and climbs K2 above the clouds, changing into a fire, water or lightning form. Top-down exploring on phone or tablet, with Hungarian and English narration and subtitles.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="shade"></div>
+<div id="top"><button id="bagbtn" aria-label="Hátizsák / Backpack"><div id="bagdots"></div></button><div id="right"><div id="stars"><span id="starn">0</span></div><button class="btn" id="gearbtn" aria-label="Beállítások / Settings"></button></div></div>
+<canvas id="alt" class="px" width="30" height="48"></canvas>
+<div id="joy"><div id="nub"></div></div>
+<button id="hint" aria-label="Segítség / Help"></button>
+<button id="act" aria-label="OK"></button>
+<div id="bubble"></div>
+<div id="talk"><div id="face"></div><div id="words"><div id="name"></div><div id="text"></div></div><div id="more"></div></div>
+<div id="title">
+  <canvas id="pano" class="px cover"></canvas>
+  <h1 id="logo"><b>Pihe</b><span>és a nagy hegy</span></h1>
+  <div id="starts"><button class="btn" id="new" aria-label="Új játék / New game"></button><button class="btn green" id="play" aria-label="Játék / Play"></button><button class="btn" id="tset" aria-label="Beállítások / Settings"></button></div>
+  <div class="langs"><button class="lang" data-lang="hu"><span>Magyar</span></button><button class="lang" data-lang="en"><span>English</span></button></div>
+</div>
+<div id="ui"></div>
+<div id="bagbox"><div class="panel"><div id="bagpic"></div><div id="bagitems"></div><button class="btn green wide" id="closebag" aria-label="OK"></button></div></div>
+<div id="settings"><div class="panel">
+  <div class="langs"><button class="lang" data-lang="hu"><span>Magyar</span></button><button class="lang" data-lang="en"><span>English</span></button></div>
+  <div class="toggles"><button class="btn" id="t-voice"><span data-w="voice"></span></button><button class="btn" id="t-music"><span data-w="music"></span></button><button class="btn" id="t-subs"><span data-w="subs"></span></button></div>
+  <button class="btn wide" id="home"><span data-w="home"></span></button>
+  <button class="btn wide" id="reset"><span data-w="reset"></span></button>
+  <button class="btn green wide" id="closeset" aria-label="OK"></button>
+</div></div>
+<div id="sub"></div>
+<div id="fade"></div>
+<script src="js/lines.js"></script>
+<script src="voice/index.js"></script>
+<script src="js/art.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/world.js"></script>
+<script src="js/mini.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/episode-k2.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
