@@ -127,12 +127,12 @@ MINI.melt = async api => {
 
 /* ---- water: turn the pipes ---- */
 MINI.pipes = async api => {
-  const W = 4, H = 4, path = [[0, 0], [1, 0], [1, 1], [0, 1], [0, 2], [1, 2], [2, 2], [2, 1], [3, 1], [3, 2], [3, 3]], fin = until(), DIR = [[0, -1], [1, 0], [0, 1], [-1, 0]], cells = [], dirOf = (a, b) => DIR.findIndex(d => a[0] + d[0] === b[0] && a[1] + d[1] === b[1]);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = path.findIndex(p => p[0] === x && p[1] === y); if (i < 0) { cells.push(Object.assign(mk('pipe none', Art.el('rockSnow', 3)), {})); continue; } const inn = i ? dirOf(path[i], path[i - 1]) : 3, out = i < path.length - 1 ? dirOf(path[i], path[i + 1]) : 2, straight = (inn + 2) % 4 === out, c = document.createElement('canvas'); c.width = c.height = 20; const e = Object.assign(mk('pipe', c, 'button'), { i, inn, out, c, straight, rot: 0, shown: 0 }); cells.push(e); do e.rot = Math.random() * 4 | 0; while (straight ? e.rot % 2 === 0 : e.rot === 0); if (i === 0 || i === path.length - 1 || i === 5) e.rot = 0; e.shown = e.rot; }
+  const W = 3, H = 3, path = [[0, 0], [1, 0], [1, 1], [1, 2], [2, 2]], fin = until(), DIR = [[0, -1], [1, 0], [0, 1], [-1, 0]], cells = [], dirOf = (a, b) => DIR.findIndex(d => a[0] + d[0] === b[0] && a[1] + d[1] === b[1]);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = path.findIndex(p => p[0] === x && p[1] === y); if (i < 0) { cells.push(Object.assign(mk('pipe none', Art.el('rockSnow', 3)), {})); continue; } const inn = i ? dirOf(path[i], path[i - 1]) : 3, out = i < path.length - 1 ? dirOf(path[i], path[i + 1]) : 2, straight = (inn + 2) % 4 === out, c = document.createElement('canvas'); c.width = c.height = 20; const e = Object.assign(mk('pipe', c, 'button'), { i, inn, out, c, straight, rot: 0, shown: 0 }); cells.push(e); do e.rot = Math.random() * 4 | 0; while (straight ? e.rot % 2 === 0 : e.rot === 0); if (i === 0) e.rot = 0; e.shown = e.rot; }
   const ps = path.map((_, i) => cells.find(c => c.i === i)), right = e => e.straight ? e.rot % 2 === 0 : e.rot % 4 === 0;
   const paint = () => { let wet = true; ps.forEach(e => { wet = wet && right(e); e.wet = wet; const g = e.c.getContext('2d'); g.clearRect(0, 0, 20, 20); const arm = (d, w, col) => { g.fillStyle = col; const [x, y] = DIR[d], h = w / 2; if (x) g.fillRect(x > 0 ? 10 - h : 0, 10 - h, 10 + h, w); else g.fillRect(10 - h, y > 0 ? 10 - h : 0, w, 10 + h); }; for (const [w, c] of [[12, '#2b3a5e'], [10, '#8b97b8'], [6, wet ? '#4f9bea' : '#3d4a70'], ...(wet ? [[2, '#c9eeff']] : [])]) { arm(e.inn, w, c); arm(e.out, w, c); } e.c.style.transform = `rotate(${e.shown * 90}deg)`; }); return wet; };
   api.root.replaceChildren(mk('pipewrap', [mk('pipeside', Art.el('hero.r0:form=water', 3)), mk('pipes', cells), mk('pipeside', Art.el('icewall', 2))]));
-  ps.forEach(e => e.onclick = () => { if (right(e) && e.wet) { api.no(e); return; } e.rot = (e.rot + 1) % 4; e.shown++; Sound.fx('tap'); if (right(e)) e.rot = 0; const all = paint(); if (e.wet) Sound.fx('splash'); api.pips(5, Math.floor(ps.filter(p => p.wet).length / ps.length * 5)); if (all) fin.done(); }); paint(); api.pips(5, 0); api.hint(() => ps.find(e => !right(e))); api.ask('iwater'); api.demo(ps.find(e => !right(e))); await fin; await api.sleep(1200);
+  ps.forEach(e => e.onclick = () => { if (right(e)) { Sound.fx('tap'); e.classList.remove('wiggle'); void e.offsetWidth; e.classList.add('wiggle'); return; }   /* a good piece stays good */ e.rot = (e.rot + 1) % 4; e.shown++; Sound.fx('tap'); if (right(e)) e.rot = 0; const all = paint(); if (e.wet) Sound.fx('splash'); api.pips(5, Math.floor(ps.filter(p => p.wet).length / ps.length * 5)); if (all) fin.done(); }); paint(); api.pips(5, 0); api.hint(() => ps.find(e => !right(e))); api.ask('iwater'); api.demo(ps.find(e => !right(e))); await fin; await api.sleep(1200);
 };
 
 /* ---- mend the oxygen tank, then pump to ten ---- */
@@ -172,6 +172,20 @@ MINI.ladder = async (api, { steps }) => {
   feet.forEach(b => b.onpointerdown = v => { v.preventDefault(); if (busy || k >= steps) return; if (b !== next()) { api.no(pup); api.say(next().f).catch(() => { }); return; }
     busy = true; k++; Sound.fx('drop'); face(b.f === 'left' ? 1 : 3, b.f === 'left' ? -5 : 5); world.style.transform = `translateY(calc(var(--u) * ${k * 12}))`; api.pips(steps, k); mark(); if (k < steps) api.say(next().f).catch(() => { }); setTimeout(() => { busy = false; if (k >= steps) { face(0, 0); fin.done(); } }, 330 * (window.FAST || 1)); });
   api.hint(next); api.ask('left'); api.demo(feet[0]); await fin; await api.sleep(500);
+};
+
+/* ---- in the hut: a meal costs one star, then Pihe eats it bite by bite. The wardrobe leads to the clothes ---- */
+MINI.hut = async (api, { foods, out }) => {
+  const fin = until(), ok = mk('btn green big', Art.el('iOk', 3), 'button'), wardrobe = mk('btn big', Art.el('iCoat:orange', 3), 'button'), purse = mk('purse'), pup = mk('eater'), plate = mk('plate'), table = mk('doll table', [pup, mk('board'), plate]), menu = mk('rack menu'); let busy = false; api.pips(0, 0);
+  const face = o => pup.replaceChildren(Art.el('hero.d0' + G.heroOpt(o), 6)), dish = n => plate.replaceChildren(n ? Art.el('food:' + n, 4) : ''), draw = () => { purse.replaceChildren(Art.el('star', 3), mk('', String(G.purse()))); for (const e of menu.children) e.classList.toggle('dear', G.purse() < 1); };
+  const eat = async (f, e) => {
+    if (busy) return; if (G.purse() < 1) { api.no(e); api.say('shopno').catch(() => { }); return; }
+    busy = true; menu.classList.add('wait'); G.st.eaten = (G.st.eaten || 0) + 1; G.save(); UI.hud(); draw(); Sound.fx('star'); dish(f + '-0'); face('happy'); api.say('fd_' + f).catch(() => { }); await api.sleep(1500);
+    for (let b = 1; b < 5; b++) { face('eat'); await api.sleep(320); Sound.fx('crunch'); dish(f + '-' + b); face(''); for (let i = 0; i < 5; i++) { const c = mk('crumb'); c.style.setProperty('--x', (Math.random() * 60 - 30) + 'px'); table.append(c); setTimeout(() => c.remove(), 700); } await api.sleep(560); }
+    face('happy'); table.classList.remove('yay'); void table.offsetWidth; table.classList.add('yay'); Sound.fx('win'); await api.say(Math.random() < .5 ? 'yum1' : 'yum2'); busy = false; menu.classList.remove('wait');
+  };
+  menu.append(...foods.map(f => { const e = mk('cloth', [Art.el('food:' + f + '-0', 4), mk('price', Art.el('star', 2))], 'button'); e.dataset.id = f; e.onclick = () => eat(f, e).catch(x => { if (x !== CLOSED) throw x; }); return e; }));
+  face(''); draw(); api.root.replaceChildren(mk('shop hutin', [mk('shoptop', [purse, table]), menu, mk('hutbtns', [wardrobe, ok])])); ok.onclick = () => { Sound.fx('tap'); fin.done(); }; wardrobe.onclick = () => { Sound.fx('tap'); out('shop'); fin.done(); }; api.hint(() => busy ? null : G.purse() ? menu.children[0] : ok); api.ask('hut1'); await fin; return true;
 };
 
 /* ---- the clothes shop: prices are pictures of stars, so nothing has to be read ---- */

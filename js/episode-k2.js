@@ -4,11 +4,17 @@ const near = (...f) => G => f.every(x => G.has(x));
 const cheer = async g => { g.cheer = true; Sound.fx('win'); await sleep(900); g.cheer = false; };
 const give = async (g, item) => { g.flag(item); UI.reward(item); await cheer(g); };
 
+const HUT_FOOD = ['dumpling', 'pasta', 'fries', 'pancake'];
+const beat = (n, hz) => Math.floor(G.t * hz) % n;   /* animation frame */
+const spin = (id, name, hz) => () => name + ':' + (G.toy(id) ? beat(2, hz) : 'off');   /* off, then two frames for good */
+
+/* Toys have: toy = how many times to poke, lines = what is said each time, fun = said afterwards. See G.play in world.js.
+   time = seconds a short trick lasts (e.tm counts down), slide = how far it glides meanwhile */
 const EP_K2 = {
-  id: 'k2', start: 'base', order: ['base', 'forest', 'cave', 'ice', 'ridge', 'summit'], stars: 12,
+  id: 'k2', start: 'base', order: ['base', 'forest', 'cave', 'ice', 'ridge', 'summit'], stars: 23,
   /* what belongs in the backpack: [flag, picture, line spoken while it is missing] */
   gear: [['boots', () => 'iBoots', 'h_boots'], ['coat', g => 'iCoat:' + (g.st.coat || 'orange'), 'h_coat'], ['rope', () => 'iRope', 'h_rope'], ['form', g => 'altar:' + (g.st.form === 'pup' ? 'fire' : g.st.form), 'b_form'], ['tank', () => 'iTank', 'b_tank']],
-  /* the clothes shop: twelve stars buy everything. One thing per slot can be worn */
+  /* the clothes shop: twelve stars buy everything here, the rest is for meals in the hut. One thing per slot can be worn */
   clothes: [{ id: 'flowers', slot: 'head', cost: 1 }, { id: 'bow', slot: 'head', cost: 1 }, { id: 'beanie', slot: 'head', cost: 1 }, { id: 'shades', slot: 'eyes', cost: 1 }, { id: 'crown', slot: 'head', cost: 2 }, { id: 'wizard', slot: 'head', cost: 2 }, { id: 'scarf', slot: 'neck', cost: 2 }, { id: 'cape', slot: 'back', cost: 2 }],
   goals: [
     { done: g => g.has('met'), map: 'base', to: 'goat', hint: 'h_goat' }, { done: g => g.has('boots'), map: 'base', to: 'marmot', hint: 'h_boots' }, { done: g => g.has('coat'), map: 'base', to: 'panda', hint: 'h_coat' }, { done: g => g.has('rope'), map: 'base', to: 'yak', hint: 'h_rope' }, { done: g => g.has('gate'), map: 'base', to: 'goat', hint: 'h_goat' },
@@ -21,7 +27,7 @@ const EP_K2 = {
   async opening(g) { await g.say('in1', 'in2', 'in3', 'dot1', 'dot2', 'dot3', 'dot4'); },
   maps: {
     base: {
-      music: 'base', base: 'grass', rock: 'earth', spawn: [10, 20], outside: '#93a06f', async intro(g) { await g.say('m_base'); },
+      music: 'base', dance: g => g.toy('gramo'), base: 'grass', rock: 'earth', spawn: [10, 20], outside: '#93a06f', async intro(g) { await g.say('m_base'); },
       rows: [
         '#########XX##########',
         '#########,,##########',
@@ -40,7 +46,7 @@ const EP_K2 = {
         '##.....,,,,,,.F....##',
         '#t.U..f..,,...,Y+..t#',
         '##.....N.,,,,,,,,..##',
-        '##.m.....,,......L.##',
+        '##.m.....,,...g..L.##',
         '###..f...,,..y.....##',
         '####...b.,,....t..###',
         '#####t...,,..########',
@@ -55,6 +61,7 @@ const EP_K2 = {
         o: { id: 'paints', spr: 'paints', on: 'grass' },
         Y: { id: 'yak', npc: 1, w: 2, spr: 'npc.yak', act: async g => { if (g.has('rope')) return g.say('ya3'); await g.say('ya1'); if (await g.mini('order', { from: 1, to: 3, look: 'rope', line: 'q_order' })) { await g.say('ya2'); await give(g, 'rope'); } } },
         V: { id: 'tentA', spr: 'tentRed', fun: 'f_tent', fx: 'snore' }, W: { id: 'tentB', spr: 'tentBlue', fun: 'f_tent', fx: 'snore' }, U: { id: 'shop', spr: 'shopTent', icon: 'star', act: g => g.mini('shop') }, L: { id: 'pot', spr: 'cauldron', fun: 'f_pot', fx: 'splash' }, N: { id: 'bell', spr: 'bell', fun: 'f_bell', fx: 'bell' }, m: { id: 'mush', spr: 'mushroom', fun: 'f_mush' },
+        g: { id: 'gramo', spr: spin('gramo', 'gramo', 4), toy: 1, lines: ['f_gramo'], fun: 'f_gramo', fx: 'tune' },
         D: { id: 'duck', spr: 'duck', on: 'water', fun: 'f_duck', fx: 'quack', noshadow: 1 }, b: { id: 'bunbush', spr: 'bush', fun: 'f_bunny', poke: (e) => { e.show = 2.5; }, extra(g, x, y, t) { if (this.show > 0) { this.show -= .016; g.drawImage(Art.spr('npc.bunny'), Math.round(x - 14), Math.round(y - 34 + Math.max(0, this.show - 2) * 20)); } } },
       },
     },
@@ -72,15 +79,15 @@ const EP_K2 = {
         '####tt#t#,,#tt#######',
         '###....t.,,.t....####',
         '##..f....,,,,.....###',
-        '##.....,,,,..,,.r.###',
+        '##.....,,,,..,,...###',
         '#t..b..,,........t###',
-        '#....,,,,...f.....###',
+        '#....,,,,...f.W...###',
         '~~~~~~~~,,.....~~~~~~',
         '~~~~~~~~~==~~~~~~~~~~',
         '~~~~J~~~~==~~~~~~~~~~',
         '##~~~~~~~==~~~~~~~~##',
-        '##..f..H.,,.....~~###',
-        '#t.......,,,,.......#',
+        '##..f..H.,,.....G~###',
+        '#t..O....,,,,.......#',
         '##.b...,,,,,,,..y..##',
         '#..t..,,,..,,,,..t.##',
         '#*...,,,t..t.,,....##',
@@ -94,12 +101,15 @@ const EP_K2 = {
         '=': { id: 'brtile', hide: () => true, on: 'water' },
         H: { id: 'planks', spr: 'planks', hide: g => g.has('bridge'), act: async g => { await g.say('br0', 'br1'); if (await g.mini('order', { from: 1, to: 4, look: 'plank', line: 'q_order' })) { Sound.fx('open'); g.flag('bridge'); await cheer(g); await g.say('br2'); } } },
         Q: { id: 'yak2', npc: 1, w: 2, spr: 'npc.yak', pos: g => g.has('fed') ? [4, -2] : null, bump: { when: g => !g.has('fed'), run: async g => g.say('by0') }, act: async g => { if (g.has('fed')) return g.say('by2'); await g.say('by1'); if (await g.mini('berry', { counts: [3, 5, 8] })) { await g.say('by2'); await UI.fade(true); g.flag('fed'); await UI.fade(false); } } },
+        W: { id: 'mill', w: 2, spr: spin('mill', 'mill', 5), toy: 1, lines: ['f_mill'], fun: 'f_mill', fx: 'open' },
+        O: { id: 'mole', w: 3, noshadow: 1, spr: g => 'mole:' + g.toy('mole'), toy: 3, lines: ['mo1', 'mo2', 'mo3'], fun: 'mo1', fx: 'giggle' },
+        G: { id: 'frog', on: 'water', noshadow: 1, time: 1, spr() { return this.tm > 0 ? 'frog:jump' : 'frog'; }, fun: 'f_frog', fx: 'frog' },
         J: { id: 'fish', spr: 'fish', on: 'water', noshadow: 1, fun: 'f_fish', fx: 'splash' }, b: { id: 'bunbush2', spr: 'berrybush', fun: 'f_bunny', poke: e => { e.show = 2.5; }, extra(g, x, y) { if (this.show > 0) { this.show -= .016; g.drawImage(Art.spr('npc.bunny'), Math.round(x - 14), Math.round(y - 36 + Math.max(0, this.show - 2) * 20)); } } },
       },
       fixed: [{ id: 'bridge', x: 9, y: 15, w: 2, h: 3, under: 1, spr: g => g.has('bridge') ? 'bridge' : 'bridgeBroken', solid: g => !g.has('bridge'), bump: { when: g => !g.has('bridge'), run: async g => g.say('br0', 'h_bridge') } }],
     },
     cave: {
-      music: 'cave', base: 'cave', pathMat: 'cavepath', rock: 'cave', outside: '#241b42', dark: () => .5, async intro(g) { await g.say('m_cave'); },
+      music: 'cave', base: 'cave', pathMat: 'cavepath', rock: 'cave', outside: '#241b42', dark: g => g.toy('switch') ? .12 : .5, async intro(g) { await g.say('m_cave'); },
       rows: [
         '########XX########',
         '########,,########',
@@ -107,15 +117,15 @@ const EP_K2 = {
         '####3...,,...1####',
         '###.....,,.....###',
         '##.2.a..,,..b..2##',
-        '##......,,......##',
+        '##.L....,,....L.##',
         '#1......e.......3#',
-        '##.....,,,,.....##',
+        '##.g...,,,,..h..##',
         '#...1.,,,,,,.3...#',
         '#*...,,.S+.,,....#',
-        '##...,,....,,...##',
+        '##...,,....,,.L.##',
         '#3....,,,,,,...2##',
         '##.2....,,....1.##',
-        '###.....,,......##',
+        '###.L...,,..s...##',
         '####..3.,,.1..*###',
         '######..,,..######',
         '########EE########',
@@ -123,6 +133,10 @@ const EP_K2 = {
       ents: {
         S: { id: 'singer', w: 2, on: 'path', spr: 'singer', glow: '#fff', glowr: () => 44, act: async g => { if (g.has('sung')) { Sound.fx('note', Math.random() * 4 | 0); return; } if (await g.mini('simon', { rounds: [2, 3, 4] })) { Sound.fx('magic'); g.flag('sung'); await g.say('cv2', 'cv3'); } } },
         a: { id: 'afire', spr: 'altar:fire', glow: 1, hide: g => !g.has('sung'), act: g => pickForm(g) }, e: { id: 'awater', spr: 'altar:water', glow: 1, hide: g => !g.has('sung'), act: g => pickForm(g) }, b: { id: 'avolt', spr: 'altar:volt', glow: 1, hide: g => !g.has('sung'), act: g => pickForm(g) },
+        s: { id: 'switch', glow: 1, spr: g => g.toy('switch') ? 'lever:on' : 'lever:off', toy: 1, lines: ['f_switch'], fun: 'f_switch', fx: 'knock' },
+        L: { id: 'clamp', glow: 1, glowr: g => g.toy('switch') ? 52 : 1, spr: g => g.toy('switch') ? 'lamp:on' : 'lamp:off' },
+        g: { id: 'egg', glow: 1, spr: g => 'egg:' + g.toy('egg'), toy: 3, lines: ['eg1', 'eg2', 'eg3'], fun: 'f_dragon', get fx() { return G.toy('egg') < 3 ? 'knock' : 'puff'; } },
+        h: { id: 'bat', glow: 1, time: 2.4, slide: -30, spr() { return this.tm > 0 ? (beat(2, 8) ? 'bat:fly' : 'bat:fly2') : 'bat:sleep'; }, fun: 'f_bat', fx: 'squeak' },
         D: { id: 'cdoor', w: 2, on: 'path', spr: 'cdoor', glow: 1, hide: g => g.has('form'), bump: { when: () => true, run: async g => { await g.say('cv0'); await g.say(g.has('sung') ? 'h_stone' : 'h_sing'); } } },
       },
     },
@@ -141,7 +155,7 @@ const EP_K2 = {
         '#######T#Z+#T########',
         '########T,,T#########',
         '####T....,,....T#####',
-        '###......,,,,,....###',
+        '###.G....,,,,,....###',
         '##..o....,,..,,....##',
         '##.ooo..,,...I+Oc..##',
         '#..ooo..,,.........##',
@@ -154,7 +168,7 @@ const EP_K2 = {
         '####.....,,....######',
         '##..N...,,,,.....####',
         '##......,,.,,..h+..##',
-        '#T.R....,,..,,,,...##',
+        '#T.R.p..,,..,,,,...##',
         '##......,,,,....*..##',
         '###..T...,,...T..T###',
         '#####....,,....######',
@@ -164,15 +178,19 @@ const EP_K2 = {
       ents: {
         J: { id: 'wall', w: 2, on: 'path', spr: g => g.has('wall') ? 'icewallOpen' : 'icewall', noshadow: 1, solid: g => !g.has('wall'), can: g => !g.has('wall'), act: async g => { if (g.has('wall')) return; await g.say('ic0'); const m = { fire: ['melt', {}], water: ['pipes', {}], volt: ['match', { bg: 'wires', wires: true, rounds: [['red', 'blue', 'green'], ['yellow', 'pink', 'purple', 'orange', 'teal']] }] }[g.st.form] || ['melt', {}]; if (await g.mini(...m)) { Sound.fx('ice'); Sound.fx('open'); g.flag('wall'); const e = g.ents.find(e => e.id === 'wall'); g.burst(...g.mid(e), '#cdf0fb', 30); await cheer(g); await g.say('ic2'); } } },
         Z: { id: 'thin', w: 2, h: 1, zone: async g => { await g.say('ox0'); Sound.fx('puff'); await g.walk(0, 1, 3); await g.say('ox1'); }, when: g => !g.has('tank'), on: 'path' },
-        I: { id: 'plane', w: 3, spr: 'plane' }, O: { id: 'goose', npc: 1, spr: 'npc.goose', act: async g => { if (g.has('tank')) return g.say('go4'); await g.say('go1', 'go2'); if (await g.mini('tank')) { await g.say('go3'); await give(g, 'tank'); await g.say('ox2'); } } },
-        N: { id: 'snowman', spr: 'snowman', fun: 'f_snowman' }, h: { id: 'hut', w: 2, spr: 'hut', icon: 'star', act: g => g.mini('shop'), extra(c, x, y) { c.drawImage(Art.spr('star'), Math.round(x - 8), Math.round(y - 33)); } },
+        I: { id: 'plane', w: 3, spr: g => 'plane:' + (g.toy('plane') ? beat(2, 14) : 'off'), toy: 1, lines: ['f_plane'], fun: 'f_plane', fx: 'motor' }, O: { id: 'goose', npc: 1, spr: 'npc.goose', act: async g => { if (g.has('tank')) return g.say('go4'); await g.say('go1', 'go2'); if (await g.mini('tank')) { await g.say('go3'); await give(g, 'tank'); await g.say('ox2'); } } },
+        G: { id: 'igloo', w: 2, spr: g => 'igloo:' + g.toy('igloo'), toy: 3, lines: ['ig1', 'ig2', 'ig3'], fun: 'ig3', get fx() { return G.toy('igloo') === 0 ? 'knock' : 'giggle'; } },
+        p: { id: 'penguin', time: 2.4, slide: 44, spr() { return this.tm > 0 ? 'penguin:slide' : 'penguin'; }, fun: 'f_penguin', fx: 'ice' },
+        N: { id: 'snowman', spr: 'snowman', fun: 'f_snowman' }, h: { id: 'hut', w: 2, spr: 'hut', icon: 'star', act: hutVisit, extra(c, x, y) { c.drawImage(Art.spr('star'), Math.round(x - 8), Math.round(y - 33)); } },
       },
       /* the crevasse: the ladder lies across it, and after the crossing game she can walk over it freely */
       fixed: [{ id: 'ladder', x: 9, y: 4, w: 2, h: 3, under: 1, spr: 'ladder', oy: 2, solid: g => !(g.has('ladder') || g.has('seen_ridge')), can: g => !(g.has('ladder') || g.has('seen_ridge')), bump: { when: g => !(g.has('ladder') || g.has('seen_ridge')), run: g => cross(g) }, act: g => cross(g) }],
     },
     ridge: {
-      music: 'ridge', base: 'snow', pathMat: 'trail', rock: 'snow', snow: 26, outside: '#5f6d92', dark: g => g.has('light') ? .34 : .86, async intro(g) { await g.say('m_ridge', 'st0'); },
-      over(c, w, h, t, cx, cy, g) { if (g.has('light')) for (let i = 0; i < 40; i++) { const x = (Art.hash(i, 5) * w * 1.5 - cx * .2 + w * 3) % w, y = (Art.hash(i, 6) * h * 1.5 - cy * .2 + h * 3) % h; if (Math.sin(t * 3 + i * 2) > .2) { c.fillStyle = '#fff6c0'; c.fillRect(x | 0, y | 0, 1, 1); if (i % 5 === 0) { c.fillRect((x | 0) - 1, y | 0, 3, 1); c.fillRect(x | 0, (y | 0) - 1, 1, 3); } } } },
+      music: 'ridge', base: 'snow', pathMat: 'trail', rock: 'snow', snow: 26, outside: '#5f6d92', dark: g => (g.has('light') ? .34 : .86) - (g.toy('aurora') ? .12 : 0), async intro(g) { await g.say('m_ridge', 'st0'); },
+      over(c, w, h, t, cx, cy, g) {
+        if (g.toy('aurora')) for (const [k, col] of [[0, '#5ff0b4'], [1, '#ff8fd0'], [2, '#7fd0ff']]) { c.fillStyle = col; for (let x = 0; x < w; x += 2) { const y = h * (.08 + k * .09) + Math.sin(x / 23 + t * .9 + k * 2) * 9 + Math.sin(x / 9 - t * 1.3) * 3; c.globalAlpha = .2; c.fillRect(x, y | 0, 2, 26); c.globalAlpha = .3; c.fillRect(x, (y | 0) + 18, 2, 8); } c.globalAlpha = 1; }
+        if (g.has('light')) for (let i = 0; i < 40; i++) { const x = (Art.hash(i, 5) * w * 1.5 - cx * .2 + w * 3) % w, y = (Art.hash(i, 6) * h * 1.5 - cy * .2 + h * 3) % h; if (Math.sin(t * 3 + i * 2) > .2) { c.fillStyle = '#fff6c0'; c.fillRect(x | 0, y | 0, 1, 1); if (i % 5 === 0) { c.fillRect((x | 0) - 1, y | 0, 3, 1); c.fillRect(x | 0, (y | 0) - 1, 1, 3); } } } },
       rows: [
         '########XX########',
         '########,,########',
@@ -184,18 +202,18 @@ const EP_K2 = {
         '####....,,...#####',
         '###...,,,,....R###',
         '##.R..,,......l.##',
-        '##....,,,,......##',
+        '##..Y.,,,,......##',
         '####.....,,..T####',
         '######T##C+#######',
         '#########,,#######',
         '####...,,,,..#####',
         '###..l.,,.....*###',
-        '##.....,,.R....###',
+        '##.....,,.R.a..###',
         '###T...,,,,...T###',
         '######T#q+,#######',
         '#######.,,,#######',
         '####R...,,...l####',
-        '##...B..,,......##',
+        '##...B..,,....w.##',
         '##......,,..R...##',
         '###..R..,,.....###',
         '######..,,..######',
@@ -205,6 +223,9 @@ const EP_K2 = {
         B: { id: 'scope', spr: 'scope', glow: 1, act: async g => { if (g.has('light')) { Sound.fx('star'); return g.say('st2'); } if (await g.mini('stars')) { Sound.fx('magic'); g.flag('light'); await g.say('st2'); } } },
         q: { id: 'dark', w: 3, on: 'path', zone: async g => { await g.say('st0'); await g.walk(0, 1, 2); await g.say('h_scope'); }, when: g => !g.has('light') },
         C: { id: 'cub', npc: 1, w: 2, glow: 1, spr: g => g.has('mitts') ? 'npc.cub:mitt' : 'npc.cub', pos: g => g.has('mitts') ? [2, -2] : null, bump: { when: g => !g.has('mitts'), run: async g => g.say('cu0') }, act: async g => { if (g.has('mitts')) return g.say('cu3'); await g.say('cu1'); if (await g.mini('memory', { items: ['mitten:red-star', 'mitten:blue-stripe', 'mitten:green-dot', 'mitten:purple-heart'] })) { await UI.fade(true); g.flag('mitts'); await UI.fade(false); await g.say('cu2'); } } },
+        a: { id: 'aurora', glow: 1, spr: spin('aurora', 'aurora', 2), toy: 1, lines: ['f_aurora'], fun: 'f_aurora', fx: 'magic' },
+        Y: { id: 'feet', w: 2, glow: 1, spr: g => 'feet:' + g.toy('feet'), toy: 3, lines: ['bf1', 'bf2', 'bf3'], fun: 'bf3', fx: 'giggle' },
+        w: { id: 'owl', glow: 1, time: 1.6, spr() { return this.tm > 0 ? 'owl:turn' : 'owl'; }, fun: 'f_owl', fx: 'hoot' },
         l: { id: 'lamp', glow: 1, glowr() { return this.on1 ? 46 : 14; }, spr: 'lamp:on', fun: 'f_lamp', fx: 'star', poke: e => { e.on1 = !e.on1; } },
       }, plus: 'path',
       fixed: [{ id: 'steps', x: 8, y: 4, w: 2, h: 3, under: 1, glow: 1, spr: g => g.has('steps') ? 'steps' : 'steps:broken', solid: g => !g.has('steps'), can: g => !g.has('steps'), act: async g => { await g.say('sp0', 'sp1'); if (await g.mini('order', { from: 5, to: 10, look: 'step', line: 'q_order' })) { Sound.fx('ice'); g.flag('steps'); await cheer(g); await g.say('sp2'); } } }],
@@ -223,19 +244,24 @@ const EP_K2 = {
         '____###.,,.##____',
         '___##...,,..#____',
         '__#..R..,,...##__',
-        '__#....,,......#_',
-        '__##..,,...R...#_',
-        '___#..,,......##_',
-        '__##...,,,...##__',
+        '__#....,,..B...#_',
+        '__##..,,.......#_',
+        '___#..,,....l.##_',
+        '__##G..,,,...##__',
         '__#..R...,,...#__',
         '__#*.....,,..##__',
         '__####...,,.##___',
         '_____####EE##____',
       ],
-      ents: { K: { id: 'k2sign', spr: 'k2sign', fun: 'f_k2', fx: 'star' }, O: { id: 'pole', on: 'path', spr: 'flagpole', act: async g => { let f; if (await g.mini('flag', { out: v => f = v })) { g.st.flagArt = f; g.flag('won'); await cheer(g); await UI.finale(); } }, extra(g, x, y, t, G) { const f = G.st.flagArt; if (f) drawFlag(g, f, Math.round(x - 8), Math.round(y - 45), 26, 16, t); } } },
+      ents: {
+        B: { id: 'balloon', w: 2, float: 1, spr: g => 'balloon:' + g.toy('balloon'), toy: 3, lines: ['ba1', 'ba2', 'ba3'], fun: 'ba3', fx: 'pump' },
+        l: { id: 'lamb', time: 1.2, spr() { return this.tm > 0 ? 'lamb:baa' : 'lamb'; }, fun: 'f_lamb', fx: 'baa' },
+        G: { id: 'garland', w: 3, spr: spin('garland', 'garland', 3), toy: 1, lines: ['f_garland'], fun: 'f_garland', fx: 'open' },
+        K: { id: 'k2sign', spr: 'k2sign', fun: 'f_k2', fx: 'star' }, O: { id: 'pole', on: 'path', spr: 'flagpole', act: async g => { let f; if (await g.mini('flag', { out: v => f = v })) { g.st.flagArt = f; g.flag('won'); await cheer(g); await UI.finale(); } }, extra(g, x, y, t, G) { const f = G.st.flagArt; if (f) drawFlag(g, f, Math.round(x - 8), Math.round(y - 45), 26, 16, t); } } },
     },
   },
 };
+async function hutVisit(g) { for (;;) { let go = ''; await g.mini('hut', { foods: HUT_FOOD, out: v => go = v }); if (go !== 'shop') return; await g.mini('shop'); } }
 async function cross(g) {
   if (!g.has('tank')) return g.say('ox0');
   await g.say('la0', 'la1');

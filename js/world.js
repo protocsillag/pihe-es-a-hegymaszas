@@ -12,7 +12,7 @@ const G = {
   save() { try { G.st.x = G.hero.x; G.st.y = G.hero.y; localStorage.setItem('pihe.' + G.ep.id, JSON.stringify(G.st)); } catch (e) { } },
   saved() { try { return JSON.parse(localStorage.getItem('pihe.' + G.ep.id)); } catch (e) { return null; } },
   saveSet() { try { localStorage.setItem('pihe.set', JSON.stringify(G.set)); } catch (e) { } },
-  fresh() { return { flags: {}, stars: [], map: G.ep.start, form: 'pup', coat: '', flagArt: null, owned: [], worn: [], x: null, y: null }; },
+  fresh() { return { flags: {}, stars: [], map: G.ep.start, form: 'pup', coat: '', flagArt: null, owned: [], worn: [], eaten: 0, x: null, y: null }; },
   heroOpt(extra = '') { const o = ['form=' + G.st.form]; if (G.st.coat) o.push('coat=' + G.st.coat); if (G.has('tank')) o.push('tank'); if (G.st.worn.length) o.push('wear=' + G.st.worn.join('+')); if (extra) o.push(extra); return ':' + o.join(','); },
 
   /* ---- maps ---- */
@@ -48,11 +48,19 @@ const G = {
   async scene(fn) { if (G.busy) return; G.busy++; G.path = null; UI.mode(); try { await fn(G); } catch (e) { console.error(e); } finally { G.busy--; UI.talk(null); subtitle(null); UI.mode(); G.save(); } },
   async say(...ids) { for (const id of ids) await UI.talk(id); UI.talk(null); },
   async mini(name, opt) { UI.talk(null); return playMini(name, opt); },
-  act(e) { if (e.gone || G.busy) return; const [mx] = G.mid(e); G.hero.dir = Math.abs(mx - G.hero.x) > 14 ? (mx > G.hero.x ? 'r' : 'l') : (G.mid(e)[1] < G.hero.y ? 'u' : 'd'); if (e.act) return G.scene(e.act); if (e.fun) { e.hop = .5; Sound.fx(e.fx || 'boing'); if (e.poke) e.poke(e, G); UI.bubble(e.fun); } },
+  act(e) { if (e.gone || G.busy) return; const [mx] = G.mid(e); G.hero.dir = Math.abs(mx - G.hero.x) > 14 ? (mx > G.hero.x ? 'r' : 'l') : (G.mid(e)[1] < G.hero.y ? 'u' : 'd'); if (e.act) return G.scene(e.act); if (e.toy && G.toy(e) < e.toy) return G.play(e); if (e.fun) { e.hop = .5; Sound.fx(e.fx || 'boing'); if (e.time) e.tm = e.time; if (e.poke) e.poke(e, G); UI.bubble(e.fun); } },
+  /* toys: poked 'toy' times they change for good (counter in flag x_<id>) and give one star */
+  toy: e => G.st.flags['x_' + (e.id || e)] || 0,
+  async play(e) {
+    const k = G.toy(e) + 1, last = k === e.toy, id = 'x_' + e.id; e.hop = .5; Sound.fx(e.fx || 'boing'); G.flag(id, k); G.stepBack(e); G.playing = e; const said = UI.bubble(e.lines[k - 1]); if (!last || G.st.stars.includes(id)) return;
+    G.st.stars.push(id); G.save(); e.prize = 1.6; G.burst(...G.mid(e), '#ffe169', 22); Sound.fx('star'); UI.hud(true); if (await said) UI.bubble(G.st.stars.length === G.ep.stars ? 'starall' : 'star1');
+  },
+  /* standing right below a toy she would hide the surprise, so she takes one step back */
+  stepBack(e) { const [x, y] = G.mid(e), H = G.hero, [tx, ty] = G.tile(); if (H.y > y && H.y - y < 18 && Math.abs(H.x - x) < e.w * 8 + 6 && !G.solid(tx, ty + 1)) G.path = { pts: [[tx, ty], [tx, ty + 1]], i: 1, then: () => { H.dir = 'u'; } }; },
   star(e) { G.st.stars.push(e.id); e.gone = true; Sound.fx('star'); G.burst(...G.mid(e), '#ffe169', 14); UI.hud(true); G.save(); UI.bubble(G.st.stars.length === G.ep.stars ? 'starall' : G.st.stars.length === 1 ? 'star0' : 'star1'); },
   burst(x, y, c, n = 12) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, v = 20 + Math.random() * 40; G.parts.push({ x, y: y - 8, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 20, g: 60, c, life: .8 }); } },
   /* stars still in her pocket: found minus spent */
-  purse: () => G.st.stars.length - G.st.owned.reduce((s, w) => s + (G.ep.clothes.find(c => c.id === w) || { cost: 0 }).cost, 0),
+  purse: () => G.st.stars.length - (G.st.eaten || 0) - G.st.owned.reduce((s, w) => s + (G.ep.clothes.find(c => c.id === w) || { cost: 0 }).cost, 0),
   goal() { return G.ep.goals.find(g => !g.done(G)); },
   target() { const g = G.goal(); if (!g) return null; const order = G.ep.order, a = order.indexOf(G.map.name), b = order.indexOf(g.map); if (b > a && G.map.exitUp) return { up: true, x: G.map.exitUp[0], y: G.map.exitUp[1], w: 2, h: 1, hint: 'h_up' }; if (b < a) return { x: G.map.exitDown[0], y: G.map.exitDown[1], w: 2, h: 1, hint: g.hint }; const e = G.ents.find(e => e.id === g.to); return e && { ...e, x: e.x + (e.dx || 0), y: e.y + (e.dy || 0), dx: 0, dy: 0, hint: g.hint }; },
   hint() { const t = G.target(); if (!t || G.busy) return; UI.bubble(t.hint); const r = G.route((x, y) => x >= t.x - 1 && x <= t.x + t.w && y >= t.y - 1 && y <= t.y + t.h, [t.x, t.y]); G.trail = { pts: r.pts, t: 0 }; },
@@ -80,8 +88,8 @@ const G = {
       }
     } else { H.step = 0; G.idle = (G.idle || 0) + dt; if (G.idle > 25 && !G.busy) { G.idle = 0; G.hint(); } }
     // nearest thing to do
-    let best = null, bd = 30; if (!G.busy) for (const e of G.ents) { if (e.gone || !(e.act || e.fun) || (e.act && e.can && !e.can(G))) continue; const [x, y] = G.mid(e), d = Math.hypot(Math.max(0, Math.abs(x - H.x) - e.w * 8), Math.max(0, Math.abs(y - 8 * e.h - (H.y - 4)) - e.h * 8)) + (e.act ? 0 : 6); if (d < bd && d < 20) { bd = d; best = e; } } if (best !== G.near) { G.near = best; UI.action(best); }
-    for (const e of G.ents) if (e.hop > 0) e.hop -= dt; const b = G.bug, bx = H.x + (H.dir === 'l' ? 14 : -14), by = H.y - 30 + Math.sin(G.t * 3) * 3; b.x += (bx - b.x) * Math.min(1, dt * 4); b.y += (by - b.y) * Math.min(1, dt * 4);
+    let best = null, bd = 40; if (!G.busy) for (const e of G.ents) { if (e.gone || !(e.act || e.fun) || (e.act && e.can && !e.can(G))) continue; const [x, y] = G.mid(e), d = Math.hypot(Math.max(0, Math.abs(x - H.x) - e.w * 8), Math.max(0, Math.abs(y - 8 * e.h - (H.y - 4)) - e.h * 8)) + (e.act ? 0 : 6) - (e === G.playing && G.toy(e) < e.toy ? 16 : 0); if (d < bd && d < (e.toy ? 34 : 20)) { bd = d; best = e; } } if (best !== G.near) { G.near = best; UI.action(best); }
+    for (const e of G.ents) { if (e.hop > 0) e.hop -= dt; if (e.tm > 0) e.tm -= dt; if (e.prize > 0) e.prize -= dt; } const b = G.bug, bx = H.x + (H.dir === 'l' ? 14 : -14), by = H.y - 30 + Math.sin(G.t * 3) * 3; b.x += (bx - b.x) * Math.min(1, dt * 4); b.y += (by - b.y) * Math.min(1, dt * 4);
     for (const p of G.parts) { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += (p.g || 0) * dt; } G.parts = G.parts.filter(p => p.life > 0); G.center(); if (G.trail && (G.trail.t += dt) > 5) G.trail = null;
     G.saveT = (G.saveT || 0) + dt; if (G.saveT > 5 && !G.busy) { G.saveT = 0; G.save(); }
   },
@@ -95,7 +103,7 @@ const G = {
     const sh = (x, y, w) => { g.fillStyle = 'rgba(30,25,60,.22)'; for (let j = -2; j <= 2; j++) { const k = Math.round(w * Math.sqrt(1 - j * j / 9)); g.fillRect(Math.round(x) - k, Math.round(y) + j, k * 2, 1); } };
     for (const e of list) {
       if (e.hero) { const n = `hero.${H.dir}${H.moving ? Math.floor(H.step) % 4 : 0}` + G.heroOpt(G.cheer ? 'happy' : ''), c = Art.spr(n), hop = G.cheer ? Math.abs(Math.sin(t * 9)) * 7 : H.moving && Math.floor(H.step) % 2 ? 1 : 0; sh(H.x - cx, H.y - cy, 8); g.drawImage(c, Math.round(H.x - 14 - cx), Math.round(H.y - 25 - cy - hop)); if (e.gone) continue; }
-      else { let n = G.spr(e); if (e.fire) n = 'fire' + (Math.floor(t * 6) % 2); const c = Art.spr(n), [mx, my] = G.mid(e); if (mx - cx < -60 || mx - cx > G.vw + 60 || my - cy < -20 || my - cy > G.vh + 60) continue; let oy = e.hop > 0 ? Math.sin((.5 - e.hop) / .5 * Math.PI) * 7 : 0; if (e.star) oy = 3 + Math.sin(t * 4 + e.x) * 2; if (e.npc) oy += Math.sin(t * 2.4 + e.x) > .6 ? 1 : 0; if (!e.flat && !e.under && !e.noshadow) sh(mx - cx, my - cy - 2, Math.min(18, c.width * .38)); g.drawImage(c, Math.round(mx - c.width / 2 - cx), Math.round(my - c.height - cy - oy + (e.oy || 0))); if (e.star && Math.sin(t * 5 + e.y) > .8) { g.fillStyle = '#fff'; g.fillRect(Math.round(mx - cx + 5), Math.round(my - cy - 15), 1, 3); g.fillRect(Math.round(mx - cx + 4), Math.round(my - cy - 14), 3, 1); } if (e.extra) e.extra(g, mx - cx, my - cy, t, G); }
+      else { let n = G.spr(e); if (e.fire) n = 'fire' + (Math.floor(t * 6) % 2); const c = Art.spr(n); let [mx, my] = G.mid(e); if (e.slide && e.tm > 0) mx += e.slide * Math.sin(Math.PI * e.tm / e.time); if (mx - cx < -60 || mx - cx > G.vw + 60 || my - cy < -20 || my - cy > G.vh + 60) continue; let oy = e.hop > 0 ? Math.sin((.5 - e.hop) / .5 * Math.PI) * 7 : 0; if (e.star) oy = 3 + Math.sin(t * 4 + e.x) * 2; if (e.npc) oy += M.dance && M.dance(G) ? Math.abs(Math.sin(t * 6 + e.x)) * 4 : Math.sin(t * 2.4 + e.x) > .6 ? 1 : 0; if (e.float && G.toy(e) === e.toy) oy += 5 + Math.sin(t * 1.6) * 3; if (!e.flat && !e.under && !e.noshadow) sh(mx - cx, my - cy - 2, Math.min(18, c.width * .38)); g.drawImage(c, Math.round(mx - c.width / 2 - cx), Math.round(my - c.height - cy - oy + (e.oy || 0))); if (e.star && Math.sin(t * 5 + e.y) > .8) { g.fillStyle = '#fff'; g.fillRect(Math.round(mx - cx + 5), Math.round(my - cy - 15), 1, 3); g.fillRect(Math.round(mx - cx + 4), Math.round(my - cy - 14), 3, 1); } if (e.extra) e.extra(g, mx - cx, my - cy, t, G); if (e.prize > 0) { g.globalAlpha = Math.min(1, e.prize * 2); g.drawImage(Art.spr('star'), Math.round(mx - 8 - cx), Math.round(my - c.height - 4 - (1.6 - e.prize) * 16 - cy)); g.globalAlpha = 1; } }
     }
     for (const p of G.parts) { g.fillStyle = p.c; const s = p.s || 2; g.fillRect(Math.round(p.x - cx), Math.round(p.y - cy), s, s); }
     if (M.dark) { const a = M.dark(G); if (a > 0) { const d = G.dk, k = d.getContext('2d'); k.globalCompositeOperation = 'source-over'; k.clearRect(0, 0, d.width, d.height); k.fillStyle = `rgba(20,16,62,${a})`; k.fillRect(0, 0, d.width, d.height); k.globalCompositeOperation = 'destination-out'; const lights = [[H.x, H.y - 12, 46 + Math.sin(t * 3) * 2], ...G.ents.filter(e => e.glow && !e.gone).map(e => { const [x, y] = G.mid(e); return [x, y - 12, e.glowr ? e.glowr(G) : 30]; })]; for (const [x, y, r] of lights) for (const [q, al] of [[1, .3], [.78, .45], [.55, .8]]) { k.globalAlpha = al; Art.disc(k, x - cx, y - cy, r * q, '#000'); } k.globalAlpha = 1; g.drawImage(d, 0, 0); } }
