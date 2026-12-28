@@ -6,5 +6,5 @@ Open index.html through a web server. No build step.
 - js/episode-k2.js: episode 1 (maps as letters, people, goals). A new episode is one more file like this
 - Toys (things that react and stay changed) are entries with `toy`, `lines` and `fun` in the episode file; `G.play` in js/world.js runs them
 - js/world.js: walking engine, js/mini.js: minigames, js/art.js: all drawn art, js/audio.js: music, effects, voices
-- voice/: recorded voices. The Hungarian lines were made with ElevenLabs (elevenlabs.io, free plan, non-commercial use only), the English lines with Supertonic 3 (MIT) through sherpa-onnx; tools/ holds the scripts used for those
+- voice/: recorded voices, one small mp3 per line, listed in voice/index.js. The Hungarian lines were made with ElevenLabs (elevenlabs.io, free plan, non-commercial use only), the English lines with Supertonic 3 (MIT) through sherpa-onnx; tools/ holds the scripts used for those
 - Fonts: Pixelify Sans and Baloo 2 (SIL Open Font License)

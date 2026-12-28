@@ -1,7 +1,7 @@
 /* Sound: recorded voices, little synth effects, and tunes composed on the fly from chord rules. */
 'use strict';
 const Sound = (() => {
-  const LOUD = .62, SOFT = .17; let ac, master, meter, quiet, musicBus, voiceBus, sfxBus, tune = null, timer = 0, nextT = 0, step = 0, current = null;
+  const LOUD = .62, SOFT = .17; let ac, master, meter, quiet, tag, musicBus, voiceBus, sfxBus, tune = null, timer = 0, nextT = 0, step = 0, current = null;
   const opt = { voice: true, music: true, lang: 'hu' }, packs = {}, bufs = {};
   function unlock() {
     if (!ac) {
@@ -14,18 +14,21 @@ const Sound = (() => {
     /* iPhones mute Web Audio when the side switch is on silent, unless a media element is playing: keep a soundless one going */
     if (!quiet) { quiet = new Audio(silence()); quiet.loop = true; quiet.setAttribute('playsinline', ''); }
     if (quiet.paused) quiet.play().catch(() => { });
+    if (!tag) { tag = new Audio(silence()); tag.setAttribute('playsinline', ''); tag.play().catch(() => { }); }
   }
   function silence() { const n = 8000, b = new Uint8Array(44 + n).fill(128), v = new DataView(b.buffer), w = (o, s) => [...s].forEach((c, i) => b[o + i] = c.charCodeAt(0)); w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); w(36, 'data'); v.setUint32(40, n, true); return URL.createObjectURL(new Blob([b], { type: 'audio/wav' })); }
   /* touch screens only allow sound from the END of a touch, so listen to every kind of tap */
   for (const n of ['pointerup', 'touchend', 'click', 'keydown']) document.addEventListener(n, unlock, true);
   document.addEventListener('visibilitychange', () => { if (ac) { if (document.hidden) { ac.suspend(); quiet && quiet.pause(); } else { ac.resume().catch(() => { }); quiet && quiet.play().catch(() => { }); } } });
 
-  /* voices: one mp3 per language, every line is a slice of it (see voice/index.js) */
-  const load = lang => packs[lang] ??= fetch(`voice/${lang}.mp3`).then(r => { if (!r.ok) throw Error(r.status); return r.arrayBuffer(); }).then(b => { /* storage may put an ID3 tag in front of the sound: step over it so the slices still line up */ const u = new Uint8Array(b); return u[0] === 73 && u[1] === 68 && u[2] === 51 ? b.slice(10 + (u[6] << 21 | u[7] << 14 | u[8] << 7 | u[9])) : b; }).catch(e => { delete packs[lang]; throw e; });
-  async function buffer(lang, id) {
-    const k = lang + id; if (bufs[k]) return bufs[k];
-    const [o, n] = VOICES[lang][id], p = await load(lang), b = await ac.decodeAudioData(p.slice(o, o + n));
-    const keys = Object.keys(bufs); if (keys.length > 60) delete bufs[keys[0]]; return bufs[k] = b;
+  /* voices: every line is its own small mp3, voice/<language>/<line id>.mp3, listed in voice/index.js */
+  const url = (lang, id) => `voice/${lang}/${id}.mp3`, raw = {}, late = ms => new Promise((_, no) => setTimeout(() => no(Error('late')), ms));
+  const file = (lang, id) => raw[lang + id] ??= fetch(url(lang, id), { signal: AbortSignal.timeout && AbortSignal.timeout(20000) }).then(r => { if (!r.ok) throw Error(r.status); return r.arrayBuffer(); }).catch(e => { delete raw[lang + id]; throw e; });
+  /* fetch the lines ahead of time, in story order and only two at once, so a line she needs right now is never stuck behind them */
+  const load = lang => packs[lang] ??= (async () => { const ids = Object.keys(LINES).filter(i => VOICES[lang].includes(i)); let bad = 0; const run = async () => { while (ids.length && bad < 4 && opt.lang === lang) await file(lang, ids.shift()).then(() => { bad = 0; }, () => { bad++; }); }; await Promise.all([run(), run()]); if (ids.length) delete packs[lang]; })();
+  function buffer(lang, id) {
+    const k = lang + id; if (bufs[k]) return bufs[k]; const keys = Object.keys(bufs); if (keys.length > 60) delete bufs[keys[0]];
+    return bufs[k] = file(lang, id).then(b => ac.decodeAudioData(b.slice(0))).catch(e => { delete bufs[k]; throw e; });
   }
   function stopVoice() { if (current) { const c = current; current = null; try { c.src && c.src.stop(); } catch (e) { } clearTimeout(c.t); c.res(false); duck(false); } }
   function duck(on) { if (ac) musicBus.gain.setTargetAtTime(opt.music ? (on ? SOFT : LOUD) : 0, ac.currentTime, .15); }
@@ -34,15 +37,15 @@ const Sound = (() => {
     stopVoice(); const text = LINES[id][opt.lang === 'hu' ? 1 : 2];
     return new Promise(res => {
       const me = current = { res, t: 0 }, end = () => { if (current === me) { current = null; clearTimeout(me.t); duck(false); res(true); } }, wait = () => me.t = setTimeout(end, (700 + text.length * 65) * (window.FAST || 1));
-      if (!opt.voice || !ac || !VOICES[opt.lang] || !VOICES[opt.lang][id]) return wait();
-      buffer(opt.lang, id).then(b => { if (current !== me) return; duck(true); const s = ac.createBufferSource(); s.buffer = b; s.connect(voiceBus); s.onended = end; me.src = s; s.start(); me.t = setTimeout(end, b.duration * 1000 + 1500); }, () => current === me && viaElement(me, id, end, wait));
+      if (!opt.voice || !ac || !VOICES[opt.lang].includes(id)) return wait();
+      Promise.race([buffer(opt.lang, id), late(5000)]).then(b => { if (current !== me) return; duck(true); const s = ac.createBufferSource(); s.buffer = b; s.connect(voiceBus); s.onended = end; me.src = s; s.start(); me.t = setTimeout(end, b.duration * 1000 + 1500); }, () => { delete bufs[opt.lang + id]; delete raw[opt.lang + id]; if (current === me) viaElement(me, id, end, wait); });
     });
   }
 
-  /* second way to speak, if the browser will not hand over or decode the file: play the mp3 itself and jump to the line (80 kbit/s = 10000 bytes a second) */
-  let tag; function viaElement(me, id, end, wait) {
-    const [o, n] = VOICES[opt.lang][id], src = `voice/${opt.lang}.mp3`; if (!tag || tag.src0 !== src) { tag && tag.pause(); tag = new Audio(src); tag.src0 = src; }
-    tag.currentTime = o / 10000; tag.play().then(() => { if (current !== me) return tag.pause(); duck(true); me.src = { stop: () => tag.pause() }; me.t = setTimeout(() => { tag.pause(); end(); }, n / 10 + 150); }, () => current === me && wait());
+  /* second way to speak, if the line does not arrive in time or cannot be decoded: a plain audio element, which the first tap has already allowed to play */
+  function viaElement(me, id, end, wait) {
+    if (!tag) return wait(); tag.onended = end; tag.onerror = () => current === me && wait(); tag.src = url(opt.lang, id); me.src = { stop: () => tag.pause() }; me.t = setTimeout(() => { if (current === me && !tag.currentTime) { tag.pause(); end(); } else me.t = setTimeout(end, 12000); }, 5000);
+    tag.play().then(() => { if (current !== me) return tag.pause(); duck(true); }, () => { if (current === me) { clearTimeout(me.t); wait(); } });
   }
 
   /* effects */
